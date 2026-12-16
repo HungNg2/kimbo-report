@@ -1,6 +1,6 @@
 # AP3–AP5 workbook: summary for the supervisor (AHU class)
 
-17.12.2026. Data: Student Datasets v2.0, run `student` (21.05.–30.10.2026). All results come from the locked pre-registration (commit `95f8e9d8ec`, sha256 in `README.md`). Every number below is descriptive: as registered, there are no p-values or significance tests (neighbouring days are not independent). The detailed tables are in the five reports next to this file.
+17.12.2026. Data: Student Datasets v2.0, run `student` (21.05.–30.10.2026). All results use the locked pre-registration. Every number below is descriptive: as registered, there are no p-values or significance tests (neighbouring days are not independent). The detailed tables are in the reports next to this file (AP1 and AP2 for the data and the representations).
 
 ## 1. Setup in one paragraph
 
@@ -31,7 +31,7 @@
 
 In one sentence: **the value rules of the cleaning hardly change the list, while the representation and the reference of the scaling do.** Device identity hardly leaks into the scaled matrices: the ARI between a k-means with k = 23 and the unit label is 0.03 after per-unit scaling. After a global z-score it is also only 0.12–0.14, so on these numbers the gain of per-unit scaling against device identity is small.
 
-Two notes on A. First, `floor_share` cannot separate A's candidates from ordinary days, by construction: with a fixed schedule the interquartile range of A's schedule features (first and last ON hour, night operation, fan starts) is about 0, so their scale sits at the floor on almost every day of such a unit. Second, A's list depends on outages much more than B's. Both points support B as the main representation, as registered.
+Two notes on A. First, `floor_share` cannot separate A's candidates from ordinary days: the scale of `FAN_starts` sits at the floor on every eligible day, and that of the first and last ON hour and night operation on 76–79 % of them (AP2 report, §4), because these features hardly vary on a unit with a fixed schedule. Second, A's list depends on outages much more than B's. Both points support B as the main representation, as registered.
 
 ## 4. Questions for you
 
