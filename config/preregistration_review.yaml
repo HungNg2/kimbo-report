@@ -1,0 +1,201 @@
+# Pre-registered review presentation (AP6.1-AP6.5, P2): how the candidate lists become the expert-review package
+# and how the returned ratings are analysed.
+#
+# STATUS: DRAFT written 11.12.2026 from the advisor reports of 11.12 (R-2 / R-3 lock; package brief review) and
+# the user's decisions of 11.12.
+#
+# TWO-FILE LOCK (option C, decided 11.12.2026):
+#   1. config/preregistration.yaml (scoring, AHU) is locked on 16.12, right after the meeting with Tithi (moved
+#      from 15.12 for D-71); config/preregistration_heating.yaml (scoring, heating) later, with its own lock.
+#      They hold everything that decides WHICH days are candidates: top-N, episodes, the IoU
+#      matching, shared-episode credit, the denominator and the controls source (review.controls).
+#   2. THIS file is locked right after the meeting with Tithi on 16.12, together with the AHU file. It holds only how the
+#      candidates are SHOWN and how the ratings are READ: item mode (R-2), scale (R-3), confidence, repeats,
+#      page layout, controls format in episode mode, numbers per class.
+#   3. run_scores.py runs only after both files are locked, so no candidate list exists before any decision in
+#      this file. run_package.py refuses unless this file is locked and committed AND the scores it reads carry
+#      the commit and sha256 of the locked scoring file (and the sha256 of this file); it writes all hashes into
+#      the organiser key.
+# The lock is one commit that sets `status: locked` and `parameters_locked_at`. After the lock a value changes
+# only with a line in the decision log P4.
+# FALLBACK if the meeting gives no answer to R-2 / R-3 (user, 11.12): lock this file unchanged, i.e. item_mode
+# peak_day and scale tithi4 (Tithi's 4 levels + "Cannot judge (data problem)") with confidence.
+# DECIDED 16.12.2026 (meeting with Tithi; D-72): R-2 = peak_day and R-3 = tithi4 (both agreed in her mail of 15.12
+# and kept at the meeting); the explainability question is asked (explainability.enabled: true).
+
+version: 1
+status: locked                        # draft | locked
+parameters_locked_at: "2026-12-16"    # e.g. "2026-12-16"; set in the lock commit
+seed: 20261113                        # codes, item order, repeats, controls and calibration pages (AP6.1 item 5)
+methods: [kmeans, iforest, lof, hbos] # the reviewed methods; iforest_other (RQ1) and the 56-day run never are
+
+# ---------------------------------------------------------------- R-2: what one item is
+item_mode: peak_day                   # DECIDED 16.12 (Tithi meeting; mail of 15.12; D-72). peak_day | episode
+item_modes:
+  peak_day: "one item = one unit-day: the peak day of the item's representative episode; one plot page per day"
+  episode: "one item = the whole (matched) episode: every day of the group's union, at most page.max_days"
+
+items:                                # the three R-2 rules, valid for BOTH item modes (advisor 11.12)
+  group:                              # rule 1: group item
+    among: selected_episodes          # matching only among the episodes that enter the package (top N per method)
+    pairwise: max_total_iou_one_to_one   # per pair of methods: one-to-one matching with the largest total IoU
+    match_iou_min: 0.5                # same unit, IoU of the two day ranges >= 0.5 (AP6.1 item 3)
+    item: connected_component         # matched episodes over all method pairs form ONE item
+    credit: rate_once_credit_all      # the item is rated once; every member episode takes its rating and every
+                                      # method is credited per own episode (AP6.1 item 4)
+    representative: best_within_method_rank   # the day shown in peak_day mode = peak day of the member with the
+    tie: tie_key                      # best rank within its own method; ties by sha256(unit_id|local_date)
+  controls_in_episode_mode:           # rule 2: blinding of the controls
+    run_of: eligible_non_candidate_consecutive_days   # every day of the run is in the controls pool
+    length: drawn_from_candidate_item_lengths          # seeded draw from the shown lengths of the candidate items
+    if_no_run_that_long: longest_shorter_run           # recorded in the organiser key (control_shortened)
+    same_page_layout: true            # candidates and controls use the same page layout in both modes
+  page_cap:                           # rule 3: page length (episode mode only)
+    max_days: 7
+    around_representative_peak: 3     # days shown = union of the group's days within peak +- 3
+
+# ---------------------------------------------------------------- R-3: the scale and the level -> class mapping
+scale: tithi4                         # DECIDED 16.12 (Tithi meeting; mail of 15.12; D-72). tithi4 | six_level
+analysis_classes: [strict, explainable, normal, artefact, cannot_judge]
+scales:
+  six_level:                          # AP6.3
+    - {code: clear_fault, label: "Clear fault", class: strict,
+       meaning: "Behaviour that is wrong for this system; an engineer would open a work order."}
+    - {code: suspicious, label: "Suspicious", class: strict,
+       meaning: "Could be a fault; needs a closer look."}
+    - {code: explainable, label: "Unusual but explainable", class: explainable,
+       meaning: "Differs from a typical day, but there is a reason: mode change, maintenance, weather, an event."}
+    - {code: normal, label: "Normal", class: normal,
+       meaning: "Nothing unusual."}
+    - {code: data_artefact, label: "Data artefact / incomplete day", class: artefact,
+       meaning: "What looks unusual comes from how the data was recorded, or the day is incomplete."}
+    - {code: cannot_judge, label: "Cannot judge", class: cannot_judge,
+       meaning: "The page does not give enough information to decide."}
+  tithi4:                             # Tithi's template (09.12) + a 5th level (handoff 10.12, section 4 item 3)
+    - {code: clear_fault, label: "Clear fault", class: strict,
+       meaning: "Behaviour that is wrong for this system and would need action."}
+    - {code: suspicious, label: "Suspicious", class: strict,
+       meaning: "Looks wrong, but you cannot be sure from this view alone."}
+    - {code: explainable, label: "Unusual but explainable", class: explainable,
+       meaning: "Differs from a typical day, but the context explains it (weather, holiday, manual override, scheduled function)."}
+    - {code: normal, label: "Normal", class: normal,
+       meaning: "Nothing unusual."}
+    - {code: cannot_judge, label: "Cannot judge (data problem)", class: cannot_judge,
+       meaning: "The data on the page is missing, broken or implausible, so the day cannot be judged."}
+
+confidence:
+  enabled: true                       # the Confidence column of the Ratings sheet; false removes it
+  levels: [Low, Medium, High]
+  meaning: "Low = a guess. Medium = fairly sure. High = very sure."
+  use: descriptive_only               # reported per class and method; NEVER used in the usefulness count
+
+# ---------------------------------------------------------------- analysis of the returned ratings (AP6.5, A8)
+analysis:
+  denominator: method_episodes_only   # controls and repeats are never in a method's denominator
+  cannot_judge: {in_denominator: true, counts_as: not_useful, report_share: true}
+  strict_count: [strict]              # AP6.5 "strict count"
+  broad_count: [strict, explainable]  # AP6.5 "broad count"
+  usefulness:                         # AP6.5; AHU only, heating is descriptive
+    classes: [ahu]
+    primary: strict_count
+    ahead_if_difference_ge: 2
+    tiebreak: [explainability, stability]   # AP6.5: a level pair (difference < 2) is decided by the
+                                      # explainability share, then by stability (AP5.3, supplied by the analysis);
+                                      # explainability counts only while explainability.enabled is true
+  control_rate: strict_over_controls  # (strict) / rated controls; descriptive only
+  repeat_agreement: [exact_level, mapped_class]   # number of repeat pairs with the same level / same class
+  missing_rating: excluded_and_counted   # an empty Category cell is counted and reported, never imputed
+
+explainability:                       # AP6.3 extra question, one more column in the Ratings sheet
+  enabled: true                       # DECIDED 16.12 (Tithi meeting, confirmed by the author; D-72): the Ratings
+                                      # sheet gets this column. The rater judges from the plot against the band (the
+                                      # pages show no feature list). A level pair in the usefulness count (difference
+                                      # < 2) is decided by the explainability share first, then by stability
+                                      # (analysis.usefulness.tiebreak).
+  column: "Does the page show why this case stands out?"
+  levels: ["Yes", "Partly", "No"]
+  counts_as_explainable: ["Yes", "Partly"]   # AP6.5: (yes + partly) / items
+
+# ---------------------------------------------------------------- numbers per class (AP6.1, user decision 11.12)
+raters: 1                             # R-4: one rater; Tithi handles the names; no name in this file
+classes:
+  ahu:
+    review: true
+    episodes_per_method: 5            # if a method has fewer, every method uses that smaller N (AP6.1 item 4)
+    # controls: NOT here. Rule and number come from the locked scoring file, review.controls
+    #   {from: lower_half_mean_rank, n: 5, stratify: unit} in config/preregistration.yaml (locked 16.12)
+    repeats: {candidates: 2, controls: 1}   # shown twice with new codes; not in any denominator (AP6.1 item 6)
+    channels:                         # plot channels (P2 / AP6.2), hourly means of AP2 (B_raw), uncapped
+      - {role: FAN, label: "Fan command (%)"}
+      - {role: T_sup, label: "Supply air (°C)"}
+      - {role: T_ext, label: "Extract air (°C)"}
+  heating_loop:
+    review: true                      # user decision 11.12 (R-1: heating and air)
+    episodes_per_method: 3            # user decision 11.12: "3 episodes"
+    # controls: review.controls {from: lower_half_mean_rank, n: 3, stratify: unit} in preregistration_heating.yaml
+    repeats: {candidates: 1, controls: 0}   # advisor proposal 11.12 ("heating 1"); kept at the lock 16.12
+    channels:
+      - {role: F, label: "Flow temperature (°C)"}
+      - {role: R, label: "Return temperature (°C)"}
+
+# ---------------------------------------------------------------- page layout (P2 / AP6.2)
+page:
+  band: B_ref                         # each day against the D-29 reference it was scaled with: AP2's B_ref
+                                      # (<channel>_med, <channel>_scale per unit-day; pooled over the 24 hours; AHU
+                                      # temperature channels without fan-off hours). Never recomputed here.
+  band_sigmas: [1]                    # median +- 1 scale, constant over the day ([1, 3] adds a lighter +-3 band)
+  values: uncapped                    # B_raw hourly means, never the clipped values
+  label: equipment_code_only          # unit_id; no customer or building name
+  show_date: true                     # date and weekday above each day (holidays, weekends need it)
+  context: [T_out, holiday]           # above each day, from AP1 context_day of the unit's site: outdoor
+                                      # temperature (daily mean, min, max) and a public / possible regional
+                                      # holiday mark (advisor 11.12, finding 3)
+  previous_day_in_peak_day_mode: false
+  holds:                              # what one page holds (both modes, candidates and controls alike)
+    peak_day: "one day: per channel the 24 hourly means of that day against its band; equipment code, date, weekday"
+    episode: "1 to 7 consecutive days side by side (peak +- 3), each against its own band; same panels and size"
+  hidden: [method_names, scores, ranks, heating_start_marker, candidate_or_control]
+  size_inches: [11.69, 8.27]          # A4 landscape, identical for every page
+  dpi: 110
+
+calibration:                          # user decision 11.12: "Tạo 2 trang ví dụ (Recommended)"
+  pages:                              # examples E-1, E-2: neither candidates nor controls; seeded; never rated
+    - {from: lower_half_mean_rank}    # E-1: an ordinary day
+    - {from: top_mean_rank, top_share: 0.1}   # E-2: among the 10 % highest mean ranks over the four methods, but
+                                      # in no method's top-N: shows what an unusual-looking day looks like
+                                      # (advisor 11.12, finding 5)
+  from: eligible_days_not_candidate_not_control   # same page layout; codes E-1, E-2; never rated in the sheet
+
+equipment_table:                      # AP6.1 / AP2.5 R-01 (mandatory): AHUs that behave unusually over the whole
+  classes: [ahu]                      # window, which the 28-day definition cannot see; no scores
+  run_hours: ON_hours                 # AP2 A_raw ON_hours (AP2.1 / D-34): 15-min bins with FAN > 5 % x 0.25 h;
+                                      # missing fan data is never "off". NOT AP1 unit_day.fan_on_hours (hourly
+                                      # mean > 5 % = a full hour; missing = off). Days = the AHU days in A_raw.
+  calendar: ap1_context_day           # weekend and public holiday of the unit's site; site from AP1 unit_day
+  long_run_h: 23                      # a day "runs 24/7" when ON_hours >= 23
+  schedule_types:                     # first matching rule wins, in this order
+    - {name: "24/7", if: "share_long_run >= 0.5"}
+    - {name: "mostly off", if: "median_working_h < 1"}
+    - {name: "every day", if: "median_weekend_h >= 1"}
+    - {name: "working days only", if: "otherwise"}
+  include: ["24/7", "mostly off"]     # rows shown to the rater; the counts of every type go to the report
+  question: "Is this mode intentional?"
+  answers: ["Yes", "No", "Don't know"]
+
+deviations_from_P2:                   # P2 / AP6.2 page content not on the pages; P4 lines at the lock
+  - "6-8 week strip of daily fan run hours around the case: left out (page size; the equipment table covers whole-window schedules)"
+  - "fan signal source (ControlCommand / SwitchingCommand): left out"
+  - "schedule table and the unit's current operating schedule (student metadata): left out"
+  - "three most deviating features (uncapped): left out (the pages show no feature list; see explainability)"
+  - "events of the day: left out"
+  - "quality flags (partial, gap_adjacent, run_state_unconfirmed) and DST-change mark: left out"
+  - "number of other AHUs of the same site flagged the same day: left out (would reveal candidate status)"
+  - "position and length of the episode marked on the page: left out (would unblind controls in peak_day mode)"
+  - "kept from P2: hourly channels against the 28-day band, outdoor temperature (mean, min, max), weekday, public / possible regional holiday, and the line 'a flag means different from the previous 28 days, not a fault' (Instructions)"
+
+instructions:                         # Ratings workbook, Instructions sheet (the text is generated from this file)
+  title: "Expert review of unusual operating days"
+  class_names: {ahu: "air handling units", heating_loop: "heating circuits"}
+  minutes_per_page: "3 to 5"
+  random_days_note: "You are not told how a day was selected. Some days are ordinary days picked at random. Rate each page only on what you see on it."
+  band_note: "The grey band shows how the same unit behaved in the 28 days before each day (dashed line = median; band = one typical deviation either side). A day outside the band differs from the recent past; that alone is not a fault."

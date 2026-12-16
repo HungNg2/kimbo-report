@@ -1,0 +1,30 @@
+# AP1.3: content-based equipment templates. A key is "module | medium | aggregate | property_type"
+# with trailing numbers removed from module and aggregate names.
+
+# Key normalisation (AP1.2). Some sites write the air direction into the module name ("Luftkanal Zuluft");
+# the medium level already carries it, so the suffix is removed from the module part of the key.
+module_suffixes: ["Zuluft", "Abluft", "Fortluft", "Außenluft", "Umluft"]
+
+# Equipment codes (AP1.3, confidentiality). A plant is named by the code in brackets of its name, e.g. "(Ahu03)".
+# Plants without such a code get "P" + 6 hex digits of a hash of their asset id, so that real plant names
+# (rooms, labs, school names) never appear in unit ids, tables or figures. Exception: generic technical names.
+generic_plant_names: ["Heizungsverteiler"]
+
+water_loop:
+  flow_property: '^MeasuredValueFlowTemperature(Primary|Secondary)?$'
+  return_property: '^MeasuredValueReturnTemperature(Primary|Secondary)?$'
+  transfer_station_module: '^Wärmeübertrager'      # descriptive only
+  medium_heating: 'Heizwasser'                       # dT = flow - return
+  medium_cooling: 'Kaltwasser|Kühlwasser'            # dT = return - flow
+
+ahu:
+  required:
+    T_sup: ['Luftkanal | Zuluft | Fühler | MeasuredValueTemperature']
+    T_ext: ['Luftkanal | Abluft | Fühler | MeasuredValueTemperature']
+    FAN:   ['Ventilatorbaugruppe | Zuluft | Ventilator | ControlCommand',
+            'Ventilatorbaugruppe | Zuluft | Ventilator | SwitchingCommand']   # fallback, binary 0/1 -> 0/100 %
+  optional:
+    FAN_ext: ['Ventilatorbaugruppe | Abluft | Ventilator | ControlCommand']
+    COOL:    ['Kühler | Kaltwasser | Ventil | ControlCommand']
+    HEAT:    ['Vorerhitzer | Heizwasser | Ventil | ControlCommand', 'Erhitzer | Heizwasser | Ventil | ControlCommand']
+    T_hr:    ['Wärmerückgewinnung | Zuluft | Fühler | MeasuredValueTemperatureOutletSupplyAir']

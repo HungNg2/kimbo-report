@@ -1,0 +1,48 @@
+# Where things live. Raw and derived data are on K:, the encrypted VeraCrypt container (E:\kimbo_secure.hc).
+# Mount it with D:\Programming\BA works\vault\mount_vault.ps1 before a run and dismount it afterwards.
+# Raw data is read-only; nothing confidential goes to Dropbox or Git.
+raw_data: "K:/KIMBO Heating Data"
+work_data: "K:/kimbo-ba-data"
+reports: "D:/Programming/BA works/kimbo-ba/reports"
+timezone: "Europe/Berlin"     # readings are UTC; schedule times are Europe/Berlin local time, confirmed by the
+                              # data provider on 10.11.2026 (Student Datasets README v2.0)
+
+# One entry per AP1 run: `python run_ap1.py --run <name>` (default: main).
+#   sources:     unpacked bundles (dir: searched recursively for manifest.json) and/or monthly zips (zips: glob).
+#                Parts of the same site x trade are merged into one bundle; duplicate samples are dropped.
+#   local_dates: first and last local day (Europe/Berlin) of the analysis.
+#   window_utc:  optional; without it the window is the local days converted to UTC.
+#   work_subdir: below work_data ("" = work_data itself); report_subdir: below reports.
+runs:
+  main:                        # frozen data of the analysis (rule Q6): the six 30-day bundles
+    sources:
+      - dir: "K:/KIMBO Heating Data"
+        skip: ["*_nov2025-aug2026"]
+    local_dates: ["2026-07-22", "2026-08-20"]
+    window_utc: ["2026-07-22T00:00:00+00:00", "2026-08-21T00:00:00+00:00"]
+    work_subdir: ""
+    report_subdir: "ap1"
+  extended:                    # appendix only: everything available = 30-day bundles + monthly API export (06.10.2026)
+    sources:
+      - dir: "K:/KIMBO Heating Data"
+        skip: ["*_nov2025-aug2026"]
+      - zips: "K:/KIMBO Heating Data/*_nov2025-aug2026/*.zip"
+    local_dates: ["2025-11-01", "2026-08-31"]
+    work_subdir: "extended"
+    report_subdir: "ap1_extended"
+  student:                     # Student Datasets v2.0 (13.11.2026; switched 11.12.2026): stitched bundles, heating + air,
+                               # in-scope plant types only, one weather series per site and trade, data to 31.10.2026.
+                               # Scope unchanged from v1: the four old customers 10018, 10022, 10026, 10028 and the
+                               # local days 21.05.-30.10.2026; the new customers 10002 and 10004 are NOT read.
+                               # v1 (K:/KIMBO Heating Data/Student_Datasets) is no longer read. One entry per site
+                               # (glob has no braces); the site is matched in the file name, so the customer folder
+                               # name does not matter. A pattern without any match stops AP1 (discover.find_parts).
+                               # Run by the user only (confidential data).
+    sources:
+      - zips: "K:/Student_Datasets_v2.0/*/stitched/10018_*_stitched.zip"
+      - zips: "K:/Student_Datasets_v2.0/*/stitched/10022_*_stitched.zip"
+      - zips: "K:/Student_Datasets_v2.0/*/stitched/10026_*_stitched.zip"
+      - zips: "K:/Student_Datasets_v2.0/*/stitched/10028_*_stitched.zip"
+    local_dates: ["2026-05-21", "2026-10-30"]
+    work_subdir: "student"
+    report_subdir: "ap1_student"

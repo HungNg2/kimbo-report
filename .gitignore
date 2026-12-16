@@ -1,0 +1,30 @@
+# Confidential: everything derived from the ENTENDIX/KIMBO data stays local.
+# Raw and derived data live outside this repo (see config/paths.yaml); reports are built from that data.
+reports/
+# docs/reports holds thesis documents only (advisor reviews, briefs, meeting notes, mail drafts; no data), 16.12.2026
+!docs/reports/
+*.parquet
+*.csv
+*.zip
+*.png
+*.xlsx
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Secrets (none are needed; never commit them)
+.env
+.env.*
+*.key
+*.pem
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+~$*

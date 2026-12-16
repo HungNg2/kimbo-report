@@ -1,0 +1,76 @@
+# AP1 cleaning parameters (pre-registered; see Thesis_Working_Methodology_Plan_v2_VI.md, AP1.4-AP1.13).
+
+sentinel:                      # AP1.4: exact 0.00 in a temperature series is an error code only if it is an isolated peak
+  min_zero_share: 0.05         # at least 5 % of values are exactly 0.00 ...
+  max_near_zero_share: 0.01    # ... and fewer than 1 % lie in (-1, 1) degC otherwise
+  near_zero_abs: 1.0
+  scope: window                # window: one decision per series over the whole run window (as before);
+                               # month: decided per local calendar month, zeros removed only in flagged months.
+                               # The report shows both, so the choice can be made before the parameter lock.
+
+plausible:                     # AP1.5: values outside -> missing
+  water_heating_temp: [5, 130]  # 130 since 11.12.2026 (was 110): primary water of 10018 measures 110-120 degC; the
+                               # data provider's own limit is 150 degC
+  water_cooling_temp: [2, 45]  # chilled water and cooling (condenser) water
+  air_temp: [-30, 60]
+  outdoor_temp: [-30, 45]
+  command_pct: [0, 100]
+  binary: [0, 1]
+
+hampel:                        # AP1.6: only on temperature measurements, never on commands or binary states
+  half_window: "1h"
+  n_sigma: 3.0
+  min_dev_K: 2.0
+  require_spike: true          # a flagged sample must also differ from BOTH neighbours by > min_dev_K in the same
+                               # direction; protects true step changes (heating switch-on, AHU start)
+
+grid:                          # AP1.9
+  bin_minutes: 15
+  hold_seconds: 960            # heartbeat series (median gap <= 900 s): a sample holds for at most 16 minutes
+  heartbeat_max_median_gap_s: 900
+  hold_event_hours: 24         # change-of-value-only series (setpoints, states): hold up to 24 h
+  min_bin_coverage: 0.5        # a 15-min bin is valid if at least half of it is covered
+
+interpolate_max_bins: 4        # AP1.10: gaps of up to 1 h are linearly interpolated (after validity is judged)
+
+valid_day:                     # AP1.10
+  valid_hour_min_bins: 3       # an hour is valid if >= 3 of its 4 bins are valid (before interpolation)
+  min_valid_hours: 20
+  max_gap_hours: 3
+
+outage:                        # AP1.11
+  adjacent_min_hours: 6        # a unit-day is 'gap_adjacent' if a gap >= 6 h in a required channel of that unit
+                               # touches the day or a neighbour day (per unit, not per bundle; decision D-16)
+  silence_ignore_property_types: [WeatherOutdoorTemperature]   # 11.12.2026: the v2.0 weather series comes from the
+                               # provider's weather feed, not from the building, and keeps reporting during an
+                               # outage; it does not end a silent hour of its bundle (report shows both counts)
+
+events:                        # AP1.13
+  merge_gap_minutes: 60
+  chattering_events_per_day: 20
+
+activity:                      # AP2.1, computed already in AP1 because unit_day carries it
+  water_loop_dT_K: 1.0
+  ahu_fan_pct: 5.0
+  ahu_min_on_hours: 1
+
+water_loop_gate:               # AP1.3 plausibility gate for heating loops
+  inverted_dT_K: 2.0           # return warmer than flow by more than 2 K ...
+  hot_flow_degC: 30.0          # ... in hours with flow > 30 degC ...
+  max_inverted_share: 0.25     # ... on more than 25 % of those hours -> flagged
+  medium_mismatch_share: 0.5   # more than 50 % of samples outside the medium's range -> flagged
+
+context:
+  outdoor_min_corr: 0.9        # AP1.12: site outdoor temperature = median of the tightly correlated sensor group
+  detrend_days: 7              # correlate daily means minus their centred 7-day mean, so that the seasonal trend of a
+                               # long window does not make every temperature sensor look like an outdoor sensor
+  min_diurnal_ratio: 0.5       # a member must show >= 0.5 x the group's median daily swing (sheltered/indoor
+                               # sensors follow the weather from day to day but with a damped daily cycle)
+holidays_nationwide:           # German public holidays valid in every federal state (Nov 2025 - Dec 2026)
+  ["2025-12-25", "2025-12-26", "2026-01-01", "2026-04-03", "2026-04-06", "2026-05-01", "2026-05-14",
+   "2026-05-25", "2026-10-03", "2026-12-25", "2026-12-26"]
+holidays: {}                   # additional holidays per site (federal state of the building), local dates.
+                               # D-40 (14.11.2026): none, the states are unknown; the Bavaria assumption for 10018
+                               # (15.08) is dropped. Ask ENTENDIX (P1).
+possible_regional_holidays:    # D-40: holidays in some states only -> context flag possible_regional_holiday
+  ["2026-06-04"]               # Corpus Christi (Fronleichnam)

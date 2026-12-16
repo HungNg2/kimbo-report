@@ -1,0 +1,128 @@
+# Pre-registered parameters of the HEATING stage: heating loops as a second scored class (decision D-44, 11.12.2026).
+#
+# STATUS: DRAFT written 11.12.2026 from the heating brief (user decisions of 11.12; supervisor decision of 09.12, R-1).
+# Two-stage lock (user decision "B: khoá hai giai đoạn"): the AHU file config/preregistration.yaml locks first
+# (planned 15.12); this file has its own lock commit (planned about 17.12), set `status: locked` and
+# `parameters_locked_at` in one commit. Its hash goes into the thesis next to the AHU lock hash.
+#
+# This file holds ONLY the heating keys. Every other parameter comes from the AHU file (see `inherits`); the code
+# merges them (kimbo_ba.prereg.load_class). A heating run refuses unless the AHU file is locked and unchanged since
+# its lock commit, and unless this file is locked and committed.
+#
+# Run order of the heating stage (README, "Heating stage"):
+#   1. python run_ap2.py --class heating_loop        (on this draft; writes the heating AP2 report)
+#   2. heating diagnostics: read the report (floor shares, warm-up per site, Q4, Q5, circuit rule)
+#   3. heating lock commit (about 17.12): status: locked, parameters_locked_at
+#   4. python run_ap2.py --class heating_loop        (again: ap2_meta.json must carry the locked hash)
+#   5. python run_scores.py --class heating_loop
+# No heating candidate list may exist before step 4.
+
+version: 1
+status: draft                         # draft | locked
+parameters_locked_at: null            # e.g. "2026-12-17"; set in the heating lock commit
+class: heating_loop
+inherits_from: config/preregistration.yaml
+inherits: [data, unit_classes.ahu, rules.redundancy_abs_spearman, rules.primary_class, scaling.method,
+           scaling.quantiles, scaling.iqr_to_sigma, scaling.clip, scaling.window, pca, clustering, detectors,
+           selection, comparison, seed_controls_and_null]   # shared parameters: fitted again, per class
+
+unit_class: {template: water_loop, medium: Heizwasser, dT: F_minus_R, scored: true, expert_review: true,
+             role: secondary}         # D-44; AHU stays the primary class by content (rules.primary_class)
+
+units:                                # user decision "Mỗi mạch một unit"; meter plants: "Giữ, ghi là hạn chế"
+  one_per_circuit: {among: status_ok, group_by: [site, plant_code, module, side], field: meter,
+                    drop: meter_units_if_group_has_a_circuit, meter_only_group: keep_lowest_meter_number}
+  meter_only_plants: keep_as_limitation   # e.g. 10018_MtrH01_WMZ1..8: may duplicate circuits of other plants;
+                                          # the metadata cannot link them (SCORES report and limitations)
+
+activity: {water_loop_dT_K: 1.0, use: flag_only}   # AP2.1: mean dT >= 1 K marks an 'active' loop-day. FLAG ONLY:
+                                                   # every valid loop-day is scored (as AHU off-days). No pump channel.
+
+rules:
+  default_representation: {main_channel: F, flat_if_range_below_K: 1.0, descriptors_if_flat_share_above: 0.5}  # Q4 per class
+
+features:                             # AP2.2-AP2.3 for water loops; over the WHOLE valid day (no on-only part)
+  A: [F_mean, F_std, F_p05, F_p95, F_ramp, F_daynight, R_mean, R_std, R_p05, R_p95, R_ramp, D_std, D_p95, D_low]
+  # list order = Q5 priority (std before ramp, mean before low percentile); Q5 runs per class on its own sites
+  on_only: []                         # no on-only descriptors -> no warmup_feature
+  running_only: []
+  B_channels: [F, R]                  # 24 local hourly means each -> 48 dimensions
+  B_temperature_channels: []          # no fan-off rule
+  B_max_missing_run_h: 3
+
+scaling:
+  floors:                             # AP2.5
+    F_mean: 0.5
+    F_p05: 0.5
+    F_p95: 0.5
+    F_daynight: 0.5
+    R_mean: 0.5
+    R_p05: 0.5
+    R_p95: 0.5
+    D_p95: 0.5
+    F_std: 0.2
+    F_ramp: 0.2
+    R_std: 0.2
+    R_ramp: 0.2
+    D_std: 0.2
+    D_low: 0.05
+    F: 0.5                            # shape B, per channel
+    R: 0.5
+
+measures:                             # heating AP5/AP6 (descriptive); RQ1 stays AHU-only (rq1.classes: [ahu])
+  share_within_14d_of_first_heating_day: {days: 14, per: method}
+  # season-start reporting (advisor 11.12 finding 1; user decision 11.12 "Báo cáo + phân tích độ nhạy"), H-10..H-12
+  base_rate_within_14d: {of: eligible_days, span_days: [0, 13], per: [class, site],
+                         next_to: share_within_14d_of_first_heating_day}
+  clipped_candidate_share: {per: method, clipped: any_abs_value_equals_clip, uncapped: never,
+                            matrix: {B: B_final_48_values_before_pca, A: A_final_kept_descriptors_after_q5},
+                            next_to: same_share_over_all_eligible_days}
+  season_start_sensitivity: {methods: [kmeans, iforest, lof, hbos], refit: false,
+                             eligible: eligible_minus_days_0_13_after_first_heating_day,
+                             n: n_stat_over_reduced_eligible, tie: tie_key,
+                             compare: [jaccard_main, jaccard_main_outside_span], use: descriptive_appendix_only,
+                             never: [scores_cand_columns, main_lists, review_package]}
+  first_heating_day:                 # fixed from the data provider's dates (Student Datasets README v2.0), NOT from
+    "10018": "2026-10-02"             # the weather series or T_out
+    "10022": "2026-10-03"
+    "10026": "2026-10-08"
+    "10028": "2026-10-14"
+
+review:                               # heating selection keys only; the presentation and the episodes per method and
+  presentation: config/preregistration_review.yaml   # repeats are in the review file
+  denominator: per_class_method_episodes_only
+  controls: {from: lower_half_mean_rank, n: 3, stratify: unit}   # same rule as AHU, over heating days (contract shape)
+  # user decision 11.12 "Giữ, báo số lượng": the draw stays as above; the package report counts the control days that
+  # come from units with few active days (H-13). Reporting only, never a filter.
+  report_controls_by_activity: {active: ap1_flag_active, below_share: 0.05, over: unit_days_in_matrices}
+  verdict: descriptive                # distribution of rating levels per method; 'more useful' is decided on AHU only
+
+clarifications:                       # definitions pinned on 11.12.2026 before the heating lock
+  H-1: "Hourly means: the 24-hour local profile of AP2.3 (repeated autumn hour averaged, missing hour interpolated along the day). F_ramp / R_ramp = the largest absolute difference between consecutive hourly means of that profile (hours 0..23 of the day; no step across midnight)."
+  H-2: "F_daynight = mean of the profile hours 06-21 (06:00-22:00 local) minus the mean of the hours 22, 23 and 00-05."
+  H-3: "D = F - R (dT sign of heating water). D_low = share of the local hours with data (hourly means of F and R both present, before interpolation) whose hourly mean D is < 1 K; NaN without such an hour."
+  H-4: "F_mean, F_std, F_p05, F_p95, R_*, D_std, D_p95 are computed over the 15-min bins of the day that have a value (as the AHU descriptors), not over hourly means. Percentiles: linear interpolation; standard deviations: population (ddof = 0)."
+  H-5: "Activity (mean dT >= 1 K) is the AP1 'active' flag; it is carried in the flags and reported, never used to drop a day."
+  H-6: "No on-only part, so no warmup_feature: eligible = not warmup and with a reference (D-29 and C-1 as for AHU; C-8: no_reference rows out of every fit and score)."
+  H-7: "One unit per circuit (status ok only): group by (site, plant_code, module, side); a group with a circuit (empty meter) keeps its circuit(s) and drops its meter units; a meter-only group keeps the meter with the lowest number in its name (then the lowest unit_id). A plant whose heating loops (any status, metadata) are ALL meters (meter-only plant) is kept whole and reported as a limitation. Pri/sec of one transfer count as two circuits. Dropped units are reported as counts per site."
+  H-8: "share_within_14d_of_first_heating_day: share of a method's candidate days with 0 <= (local_date - first heating day of the site) <= 13 days."
+  H-9: "Heating controls: review.controls (3, lower_half_mean_rank over heating days, stratified by unit). Episodes per method and repeats per class are registered in config/preregistration_review.yaml (user decision '3 đợt' for heating); the denominator never pools the classes."
+  H-10: "base_rate_within_14d: the first heating day is site-level (the provider dates in measures.first_heating_day) and applies to every unit of the site, whatever its activity; there is no unit-level onset. Base rate = share of ALL eligible heating days with 0 <= (local_date - first heating day of the site) <= 13 days (the lag rule of H-8), overall and per site, reported next to every method's share_within_14d_of_first_heating_day. A method's share is read only against it."
+  H-11: "clipped_candidate_share: per method, the share of its candidate days with at least one value at the clip (|x| = scaling.clip = 8) in the clipped matrix the method scored: kmeans, iforest, lof and hbos (default representation, Q4: B) -> the 48 values of B_final before PCA; iforest_other -> the kept descriptors of A_final after Q5. No uncapped recomputation. Reported next to the same share over all eligible days."
+  H-12: "season_start_sensitivity (descriptive, appendix only, like the 56-day run): same scores, no refit, only a new selection. eligible' = eligible minus the days 0..13 after the site's first heating day; per method (kmeans, iforest, lof, hbos; not iforest_other) the top-N over eligible' with N = N_stat over eligible' and the same tie_key. Two Jaccards per method: (i) main list vs this list; (ii) main list without its in-span days vs this list. Report only: never in scores.parquet cand_*, never a main list, never in the review package; written to appendix_season_start.parquet and its own report section."
+  H-13: "report_controls_by_activity: in the heating package report, the number of control days that come from units with 0 active days and from units with < 5 % active days (the 0 ones included). A unit's active share = its active days / its unit-days in the matrices (AP1 'active' flag, mean dT >= 1 K, carried in the AP2 flags). Counts only: controls are drawn as registered under review.controls."
+
+p4_lines_to_add:                      # the author copies these into the decision log P4 (docs/thesis)
+  - "| D-44 | 11.12.2026 | (DK) Heating loops are scored with the four methods and reviewed (supervisor 09.12, R-1: both classes). AHU stays the primary class by content; RQ1 stays AHU-only; heating gets 3 episodes per method, 3 controls and 1 repeat, and a descriptive verdict; one unit per circuit (heat meter of a circuit dropped); meter-only plants kept as a limitation; two-stage lock with a separate config/preregistration_heating.yaml | D-39 (AHU only); 6 sites or a heating-season window (no time; D-25); one lock for both classes | Supervisor decision; the review template says 'heating plant'; the separate file keeps the AHU lock hash unchanged |"
+  - "| D-59 | 11.12.2026 | (DK) Heating season start: the main lists stay as registered (D-29, clip 8); reported next to them: the base rate of eligible days within 0-13 days of the first heating day, the share of candidates with a clipped value, and a descriptive top-N without days 0-13 (same scores, N_stat over the remaining eligible days, two Jaccards to the main list, appendix only) (H-10..H-12) | exclude the season start from the main lists; larger clip; heating-season window | The heavy heating tails come from the summer-quiet 28-day reference at the season start; start-up faults are real, so the lists keep them and the report shows how much the season start drives them (user decision 'Báo cáo + phân tích độ nhạy', advisor 11.12) |"
+  - "| D-60 | 11.12.2026 | (DK) Heating controls are drawn as registered; the package report counts control days from units with 0 and with < 5 % active days (H-13) | drop units without an active day from the control pool | User decision 'Giữ, báo số lượng' (advisor 11.12) |"
+
+deviations_from_P3:                   # P3 / Methodology Plan v2 points this file departs from
+  - "P3 unit_classes.heating_loop scored: false (D-39) -> scored: true, expert_review: true, role: secondary"
+  - "A8: RQ2/RQ3 now answered on both classes; heating descriptive only (no 'more useful' ranking)"
+  - "AP2.4: Q4 not only for AHU; heating main channel F, Q4 and Q5 per class"
+  - "B5 rows 3 and 8 (cuts): heating scoring is no longer cut"
+  - "B-NEW 'do not do: scoring heating loops' -> done as a second stage"
+  - "AP6.1 'on AHU' -> per class; heating 3 episodes per method instead of 5 (number registered in config/preregistration_review.yaml)"
+  - "R-4 raters: one rater (names open) -> repeats are the only reliability check"
+  - "separate pre-registration file for heating with its own lock commit and hash (P3 has one file)"

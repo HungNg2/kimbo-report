@@ -1,0 +1,220 @@
+# Pre-registered analysis parameters (Methodology Plan v2, appendix P3; parameters marked (DK) in part A).
+#
+# STATUS: DRAFT written 11.12.2026 from P3 (version of 14.11) and B-NEW (D-42, D-43, strategy A).
+# The lock is one commit that sets `status: locked` and `parameters_locked_at`; its hash goes into the thesis.
+# Lock AFTER run_ap2.py has run on the data and BEFORE any candidate list exists (run_scores.py refuses to run
+# until this file is locked and committed). After the lock a value changes only with a line in the decision log P4.
+# Every OPEN item below needs a decision by the author before the lock.
+# Revised 11.12.2026 after the advisor review of PR #9: see `deviations_from_P3` and `p4_lines_to_add` at the end.
+# run_ap2.py stores the sha256 of this file in ap2_meta.json; run_scores.py refuses AP2 output built with any other
+# version, so run_ap2.py runs once more after the lock commit.
+#
+# The code reads its parameters from this file (run_ap2.py, run_scores.py). AP1 parameters stay in cleaning.yaml.
+
+version: 5
+status: locked                        # draft | locked
+parameters_locked_at: "2026-12-16"    # e.g. "2026-12-16"; set in the lock commit
+freeze_label: "analysis plan frozen after exploratory diagnostics"    # R-12
+
+data:
+  scope: ahu                          # D-74 (16.12.2026): this block fixes the AHU data. The heating class runs on v2.0
+                                      # for now (Tithi, meeting 16.12); if it later moves to v2.1 (data to 22.11), the
+                                      # heating dataset and end date are set in preregistration_heating.yaml before its
+                                      # own lock, with a deviation line there. The AHU values below never change.
+  run: student                        # D-25
+  dataset: "Student Datasets v2.0 (13.11.2026)"   # switched from v1 on 11.12.2026 (p4_lines_to_add)
+  sites: ["10018", "10022", "10026", "10028"]   # the four sites of v1; v2.0's new sites 10002 and 10004 are not used
+  bundles: stitched_per_site_and_trade          # 4 sites x {heating, air}; in-scope plant types only (README v2.0)
+  local_dates: ["2026-05-21", "2026-10-30"]     # unchanged (v2.0 has data to 31.10)
+  timezone: Europe/Berlin             # schedule times confirmed as Europe/Berlin local time by the data provider, 10.11.2026
+  late_data_policy: appendix_confirmatory_run_only
+  operating_hours: context_only       # D-26: metadata schedules never filter days
+  holidays: nationwide_only           # D-40 (cleaning.yaml: no site-specific holidays since 11.12.2026)
+  possible_regional_holidays: ["2026-06-04"]   # context flag only (AP1 context_day)
+
+unit_classes:                         # D-44 (11.12.2026, replaces D-39): AHU primary class; heating loops second class
+  ahu: {template: ahu, required: [T_sup, T_ext, FAN], scored: true, expert_review: true}
+  heating_loop: {scored: true, expert_review: true, role: secondary,
+                 prereg_file: config/preregistration_heating.yaml}   # own keys, own lock and hash (two-stage lock)
+
+rules:
+  default_representation: {main_channel: T_sup, flat_if_range_below_K: 1.0, descriptors_if_flat_share_above: 0.5}  # Q4
+  redundancy_abs_spearman: 0.8        # Q5, at every site with data, pairwise complete
+  primary_class: {class: ahu, fixed_by: content, replaces: numeric_Q3}   # decided 11.12.2026 (p4_lines_to_add);
+                                      # replaces P3's Q3 (min_activity_share / max_active_unit_days): v1 margin was
+                                      # only 2,006 vs 1,984 active unit-days
+
+activity:                             # AP2.1, D-34
+  ahu_fan_pct: 5.0                    # a 15-min bin runs when the fan command is > 5 %
+  ahu_min_on_hours: 1                 # an AHU day is "active" with >= 1 h of running bins (AP1 unit_day)
+  on_only_min_run_h: 2.0              # on-only descriptors exist only on days with >= 2 h running
+
+features:
+  A: [ON_hours, ON_first, ON_last, ON_night, FAN_starts,          # schedule, every day
+      FAN_mean_on, SUP_mean_on, SUP_std_on, SUP_p95_on, EXT_mean_on, DIF_mean_on, DIF_std_on]   # on-only
+  # list order = Q5 priority ("simpler meaning first": std before ramp, mean before low percentile, ON_hours before ON_last)
+  on_only: [FAN_mean_on, SUP_mean_on, SUP_std_on, SUP_p95_on, EXT_mean_on, DIF_mean_on, DIF_std_on]
+  running_only: [ON_first, ON_last]   # defined on every day with a running bin; reference from running days (C-3)
+  B_channels: [T_sup, T_ext, FAN]     # 24 hourly means each -> 72 dimensions
+  B_temperature_channels: [T_sup, T_ext]
+  B_max_missing_run_h: 3              # AP2.3: a valid day whose hourly profile misses > 3 h in a row is dropped
+
+scaling:                              # AP2.5
+  method: robust_per_unit             # D1 (supervisor's written OK still missing; see P4)
+  quantiles: linear
+  iqr_to_sigma: 1.349
+  clip: 8                             # technical cap (R-02); review sheets use uncapped values
+  window: {type: trailing, days: 28, include_current_day: false, min_valid_days: 14, day_types: all_valid,
+           warmup: score_but_exclude_from_candidates}                                 # D-29; C-1
+  on_only_features: {reference: observed_running_days, min_days: 14, below_min: warmup_feature,
+                     short_run_below_h: 2, short_run_value_after_scaling: 0,
+                     also_counts: [ON_first, ON_last], warmup_feature_excludes_from: [A, B]}   # D-34; C-2, C-3
+  shape_B: {reference: pooled_hourly_values_per_channel, fan_off_temperature_hours: zero_after_scaling,
+            fan_off_hour: every_known_bin_off, max_missing_run_h: 3}                  # P3; C-4, C-9
+  sensitivity_window_days: 56         # appendix only; never changes the candidate lists
+  floors:
+    ON_hours: 1.0
+    ON_first: 1.0
+    ON_last: 1.0
+    ON_night: 1.0
+    FAN_starts: 1.0
+    FAN_mean_on: 5.0                  # command (%)
+    SUP_mean_on: 0.5                  # temperature level / percentile (K)
+    SUP_std_on: 0.2                   # temperature spread (K)
+    SUP_p95_on: 0.5
+    EXT_mean_on: 0.5
+    DIF_mean_on: 0.5
+    DIF_std_on: 0.2
+    T_sup: 0.5                        # shape B, per channel
+    T_ext: 0.5
+    FAN: 5.0
+  report: [floor_share, clip_share, uncapped_tail, warmup_days]
+
+pca: {fit: once_after_clip, fit_rows: with_reference, solver: full, whiten: false, random_state: 0,
+      variance_target: 0.90, max_components: 10}                                   # fit_rows: C-8
+
+clustering:                           # AP3, D-36
+  k_range: [2, 8]
+  n_init: 50
+  algorithm: lloyd
+  vote: [silhouette, calinski_harabasz, davies_bouldin]
+  vote_seed: 0
+  three_way_tie: smallest_k
+  seeds: 20                           # 0..19, k fixed across seeds
+  aggregate: median
+  rarity: ucblof
+  alpha: 0.95
+  beta: 5
+  split_rule: pyod                    # DECIDED 11.12.2026 (C-6); AP3.2 sentence changes (p4_lines_to_add)
+  increase_k_for_small_cluster: false
+
+detectors:                            # AP4, D-36
+  fit_rows: with_reference            # C-8: no_reference rows out of every fit and score (PCA, k-means, IF, LOF, HBOS)
+  iforest: {n_estimators: 100, max_samples: 256, bootstrap: false, seeds: 20, aggregate: median}
+  lof: {min_pts: [10, 20, 30, 40], aggregate: max, metric: euclidean, report_duplicates: true,
+        primary: unique_rows, sensitivity: per_row}   # decided 11.12.2026 (C-8); P3 had per_row + unique as sensitivity
+  hbos: {bins: 10, max_value_bins: 10, drop_constant: true, score: "-sum(log((c+1)/(n+B)))",
+         check_against: pyod_hbos_10_bins}
+
+selection:                            # AP4, AP6.1, D-37
+  top_n_stat: "max(5, floor(0.05*n + 0.5))"   # n = eligible unit-days (not warmup, not warmup_feature, with a reference,
+                                      # not gap_adjacent: D-71)
+  not_eligible_if: [gap_adjacent]     # D-71, C-14 (15.12.2026): AP1 day flag (D-16); scored and kept in every window and
+                                      # fit, never a candidate, control or calibration day. Heating inherits `selection`
+  tie_key: sha256(unit_id|local_date)
+  episode: {run_break: one_non_candidate_calendar_day, score: max, match_iou_min: 0.5, matching: one_to_one}
+
+rq1:                                  # AP2.8 under strategy A (B-NEW): every branch scored with Isolation Forest
+  classes: [ahu]                      # RQ1 stays AHU-only (D-44)
+  detector: iforest
+  representation: [A, B]
+  global_z: ari_only                  # unit-identity leakage only
+  sensitivity_window_days: 56         # appendix column; kept after the meeting of 16.12 (Tithi, D-75)
+  cut_under_strategy_A: []            # nothing cut since 14.12.2026: items 2 and 5 restored before the lock (D-69, D-70)
+  reference_branches:                 # AP2.8 item 2, restored before the lock (D-69, C-12); secondary RQ1 rows
+    daytype_centre: {types: [working_day, weekend_or_holiday], holiday: is_holiday, min_same_type_days: 4,
+                     fallback: pooled_centre, scale: pooled_d29}
+    whole_window_per_unit: {centre: all_valid_days_of_unit, scale: all_valid_days_of_unit}
+  cleaning_off:                       # AP2.8 item 5, restored before the lock (D-70, C-13); secondary RQ1 rows
+    disable: [sentinel, plausible_range, hampel]          # AP1.4-AP1.6, unit series only
+    keep: [grid, silent_mask, interpolation, valid_day, context, events]
+    compare: {jaccard_day_on: eligible_in_both, flagged_by_main: [partial, gap_adjacent, not_eligible_in_main]}
+  measures: [jaccard_day, jaccard_episode, weekend_share, share_14d_after_regime_switch, gap_adjacent_share,
+             floor_share]           # as P3; strategy A cuts branches, not measures
+
+comparison:                           # AP5, D-38
+  stability: {pairwise_seeds: true, jaccard_convention: 0.8}
+  null: {type: circular_shift_within_unit, step_days: 7, descriptive_only: true}
+  p_values: false
+  consensus_min_methods: 3
+  context: {cliffs_delta_large: 0.474, within: [site, month]}
+
+review:                               # AP6, D-37. Selection keys only; they lock with this file (16.12, D-58)
+  presentation: config/preregistration_review.yaml   # review presentation: item (R-2), scale (R-3), confidence, repeats,
+                                      # page layout, raters, rounds and the per-class numbers (episodes per method,
+                                      # controls, repeats). Own lock right after the meeting of 16.12 (user decision
+                                      # 11.12 "C: khoá hai file"); run_scores.py runs only after both files are locked.
+  unit_class: [ahu, heating_loop]     # R-1 decided (Tithi 09.12): both classes; heating keys in preregistration_heating.yaml
+  shared_episode: rate_once_credit_all
+  controls: {from: lower_half_mean_rank, n: 5, stratify: unit}   # interface contract with the review package (11.12).
+                                      # Decided 11.12 (user: "lower_half_mean_rank"); a sampling rule over scores, so fixed
+                                      # in the scoring lock, before any score exists. AP6.1 item 5 and P3: eligible days in
+                                      # the lower half of the mean rank over the four methods; seed seed_controls_and_null.
+                                      # Rejected: not_in_any_top_n (09.12 proposal): can draw days just below every cut,
+                                      # which an expert may rate as suspicious (advisor 11.12).
+  denominator: method_episodes_only   # per class and method; the classes are never pooled (D-44)
+  usefulness: {primary: strict_count, ahead_if_difference_ge: 2, tiebreak: [explainability, stability],
+               decide_on: ahu, heating_loop: descriptive}   # D-44: 'more useful' on AHU only; heating: rating distribution;
+                                      # the levels counted as 'strict' are mapped in the review file
+
+seed_controls_and_null: 20261113
+
+clarifications:                       # implementation choices made on 11.12.2026 where part A is silent; OK or change
+  C-1: "Warm-up days (< 14 valid days in the window) are scaled with the days they have; a day with no earlier valid day has no reference: all its values are 0 after filling (flag no_reference). Both kinds are scored but never candidates."
+  C-2: "warmup_feature is set only on days that run (other days have no on-only values and no ON_first / ON_last); it excludes the day from the candidates of BOTH representations, so that A and B share one eligible set (same N_stat, clean RQ1 Jaccard). Kept 11.12.2026; B itself has no running-day reference, so this costs B candidates: the AP2 report counts warmup_feature days after each unit's first 28 days and the units with > 50 % such days; chapter 4 names it as a limitation."
+  C-3: "ON_first / ON_last of a day without any running bin are undefined and set to 0 after scaling, like the on-only features. Their reference comes only from running days; since 11.12.2026 a running day whose ON_first / ON_last rest on < 14 running days is warmup_feature as well (also when it runs < 2 h)."
+  C-4: "Fan-off hour (shape B) = an hour with fan data in which every known bin is <= 5 %; an hour without fan data is not 'off'."
+  C-5: "HBOS equal-width bins span the observed range of the clipped values (as PyOD), not the fixed range [-8, 8]."
+  C-6: "DECIDED 11.12.2026: split_rule pyod = first b meeting alpha AND beta, else first meeting alpha, else first meeting beta (PyOD 3.6.9 CBLOF, models/cblof.py). Only this rule can pass the test against PyOD that AP3.2 asks for. Example sizes [500, 90, 10]: pyod gives b = 2, 'first b meeting either' gives b = 1 and makes a cluster with 15 % of the days 'small'. The AP3.2 sentence changes (p4_lines_to_add). He et al. 2003, Def. 2 (p. 1644), accepts any b meeting formula (1) or (2) and gives no rule for choosing among several b (checked by the author 12.12.2026)."
+  C-7: "Standard deviations in A are population values (ddof = 0)."
+  C-8: "Decided 11.12.2026 (advisor review, finding 1): no_reference days (no earlier valid day; all values 0 after filling, so identical rows) are left out of every fit and score: PCA of B, k-means, Isolation Forest, LOF, HBOS. Their score is empty; they are never candidates; the scores report gives their number. With >= MinPts identical rows per-row LOF gives the days next to them an LOF of about 1e10 and puts the most normal days at the top. The primary LOF score is therefore LOF on the unique rows, mapped back; per-row LOF stays as the sensitivity column lof_per_row. Warm-up days with a reference stay in the fits (AP2.5: 'still scored')."
+  C-9: "A valid day whose hourly profile misses > 3 h in a row (AP2.3) is dropped from B and also from A and from every trailing window (the spec's window uses all valid days). AP1 max_gap_h = 3 should make this rare; the AP2 report gives the count (dropped_hourly_gap)."
+  C-10: "The 56-day window (appendix) is scored with Isolation Forest only, on both representations; its lists never replace the main lists."
+  C-11: "DECIDED 12.12.2026 (author, option A on the advisor's card; D-67): rq1.measures share_14d_after_regime_switch = share of a list's AHU candidate days with 0 <= (local_date - first heating day of the site) <= 13 days, the lag rule of H-8. The regime switch is the site's first heating day from the data provider (Student Datasets README v2.0), the same dates as preregistration_heating.yaml measures.first_heating_day: 10018 2026-10-02, 10022 2026-10-03, 10026 2026-10-08, 10028 2026-10-14. Reported next to the base rate (share of all eligible AHU days in the same span), descriptive only; candidates of a site without a first heating day count in the denominator only."
+  C-12: "DECIDED 14.12.2026 (author, card in the status thread; D-69): rq1.reference_branches restores AP2.8 item 2 before the lock. Each branch is a full AP2 run of the AHU class in which ONLY the reference of the scaling changes (Q5, clip +-8, fill and the PCA refit run as registered on the branch values, as in the 56-day run); it is scored like the 56-day run (C-10): Isolation Forest only, on both representations, never the main lists, never in the package. The flags (warmup, warmup_feature, no_reference, eligible), the fit rows and N_stat stay those of D-29, so the branch lists have the size of the main lists. daytype_centre: day type = weekend_or_holiday (AP1 context_day is_weekend or is_holiday; holidays nationwide only, D-40; possible_regional_holiday counts as a working day) or working_day; window and floors as D-29; per feature (A) or channel (B, pooled over the 24 hours) the centre is the median of the values of the same-type days in the trailing 28-day window when at least 4 such days have a value (on-only features: running days), else the pooled D-29 centre; the scale is always the pooled D-29 scale. whole_window_per_unit: centre and scale (IQR / 1.349 with the D-29 floors) from all valid days of the unit in the run window, the day itself and later days included (the per-unit scaling before D-26). RQ1 measures per branch and method: candidates, day and episode Jaccard against the main list, then rq1.measures as for A vs B; descriptive only. RQ1 is still answered by comparisons 1 and 3 (A8, D-68); the branches add rows, not a condition."
+  C-13: "DECIDED 14.12.2026 (author, card in the status thread; D-70): rq1.cleaning_off restores AP2.8 item 5 before the lock. AP1 runs once more with --cleaning-off: the sentinel rule (AP1.4), the plausible ranges (AP1.5) and the Hampel filter (AP1.6) are skipped for the unit series; every other AP1 step runs with the same code and settings (15-min grid with hold, silent-hour mask, short-gap interpolation, valid-day rule, classification, outdoor temperature context, calendar, events). It writes to a separate folder (ap1_cleaning_off) and never overwrites the main AP1 output or report. AP2 of the AHU class (D-29, as registered) and Isolation Forest on both representations then run on it, like the 56-day run (C-10); its eligible set and N_stat are its own. RQ1 rows per method: valid AHU unit-days and eligible days of each run; candidates; the day Jaccard on the unit-days eligible in both runs and the episode Jaccard of the two lists; the shares of the cleaning-off candidates on days the main run flags partial or gap_adjacent, or that are not eligible in the main run (invalid in AP1, dropped in AP2, warm-up); then rq1.measures. Rows are matched by representation (A with A, B with B), not by default/other. rq1.measures of the cleaning-off list use the cleaning-off run's own AP1/AP2 flags; only the three flagged_by_main shares use the main run's flags. Descriptive only; never the main lists, never the package; no comparison with the provider 15-min baseline."
+  C-14: "DECIDED 15.12.2026 (author, decision card of 15.12 after Tithi's mail of 15.12; D-71): selection.not_eligible_if = [gap_adjacent]. A unit-day that AP1 flags gap_adjacent (D-16: a gap of >= 6 h in a required channel of the same unit touches that day or a neighbour day) is never eligible: eligible = not warmup, not warmup_feature, with a reference (C-1, C-2, C-8) AND not gap_adjacent. The day stays in A and B, in every trailing window and in every fit (PCA of B, k-means, Isolation Forest, LOF, HBOS), and it is scored; only its eligibility changes, so it is never a candidate, never a control (review.controls draws from eligible days) and never a calibration example, and N_stat = max(5, floor(0.05 n + 0.5)) follows the smaller n. Both classes: the heating file inherits `selection`. The RQ1 branches carry the rule as well: the reference branches keep the main eligible set (C-12); the 56-day run uses the main AP1 flag, the cleaning-off run its own AP1 flag (C-13). Consequences, stated in the reports: rq1.measures gap_adjacent_share is 0 by construction for every list; in the C-13 table a cleaning-off candidate on a main gap_adjacent day now also counts as not_eligible_in_main (the first share is part of the second). AP2 reports per site the gap_adjacent unit-days and those removed by the rule (otherwise eligible); the scores report gives, per method, how many removed days score at or above the method's cut score (descriptive only: about how many the rule kept out of the list). The flag reaches only one day beyond a gap, so the AP5 report adds a check (descriptive only, per class): per method the candidates 2-7 days after the last day an outage of their unit touches (from the AP1 gap_adjacent runs; a run at the unit's first AP1 day is the export start and is skipped), next to the share of all eligible days in that span. Reach confirmed 16.12 (D-73): at the meeting the supervisor allowed one to two days before and after an outage; the author keeps one day (the AP1 flag of D-16 as it is, no AP1 rerun), and the AP5 check above shows whether candidates still pile up 2-7 days after an outage. Reason: the supervisor's own quick test (mail of 15.12) showed many top heating days next to a data outage; no thesis candidate list existed then (no score had been computed); a day beside an outage mixes the data problem with the operation and an expert cannot judge it."
+
+deviations_from_P3:                   # P3 = appendix P3 of the Methodology Plan v2 (version of 14.11)
+  - "cleaning block: not repeated here; config/cleaning.yaml is the source, its sha256 is in every run_record.json"
+  - "rq1.cleaning_off: cut 12.12 under strategy A (B-NEW), restored 14.12 before the lock (D-70): a second AP1 run with sentinel, plausible ranges and Hampel off, scored with Isolation Forest only (C-13)"
+  - "rq1.reference: d29 stays the main reference; daytype_centre and whole_window_per_unit are kept as rq1.reference_branches (cut 12.12 under strategy A, restored 14.12 before the lock, D-69), scored with Isolation Forest only like the 56-day run (C-12)"
+  - "rules Q1-Q2, unit_classes cooling_loop / excluded: settled before this file"
+  - "rules Q3 (numeric primary class): replaced by rules.primary_class = ahu, fixed by content (11.12.2026)"
+  - "detectors.lof: primary score on unique rows, per-row LOF as sensitivity (P3: per-row primary, unique rows as sensitivity if duplicates) (C-8)"
+  - "detectors.fit_rows / pca.fit_rows: no_reference rows out of every fit and score (P3 silent) (C-8)"
+  - "clustering.split_rule: pyod (P3 silent; AP3.2 text said 'first b meeting either') (C-6)"
+  - "scaling.on_only_features.also_counts: ON_first / ON_last count towards warmup_feature (P3 silent) (C-3)"
+  - "features.B_max_missing_run_h: the dropped day also leaves A and the trailing windows (spec: window over all valid days) (C-9)"
+  - "review.controls: lower_half_mean_rank as in P3 (decided 11.12; the 09.12 proposal not_in_any_top_n rejected)"
+  - "review presentation split into a separate config/preregistration_review.yaml with its own lock commit and hash (P3 has one file): item (R-2), scale (R-3), confidence, repeats, page layout, raters, rounds and the episodes per method; selection keys (top-N, episodes, IoU matching, shared-episode credit, denominator, controls rule {from, n, stratify}) stay in the scoring files"
+  - "R-2 / R-3 timing: the review file locks right after the meeting of 16.12, before any score exists; run_scores.py refuses until the scoring file(s) and the review file are locked (P3: one lock for everything)"
+  - "rq1.sensitivity_window_days: scored with Isolation Forest only (C-10)"
+  - "selection.not_eligible_if: gap_adjacent days are scored but never eligible (P3 carries gap_adjacent as a flag only) (C-14, D-71)"
+  - "data: Student Datasets v2.0 (13.11.2026) instead of v1 used when P3 was written; same four sites and local days; v2.0 holds only in-scope plant types (no Entrauchungsanlage / Tuerluftschleieranlage of 10026 air) and one WeatherOutdoorTemperature series per site and trade (role unknown, not used)"
+
+p4_lines_to_add:                      # the author copies these into the decision log P4 (docs/thesis) and numbers them
+  - "| D-45 | 11.12.2026 | (DK) uCBLOF split rule = PyOD CBLOF: first b meeting alpha and beta, else alpha, else beta. AP3.2 sentence 'b is the first index meeting either' changes to this rule | 'first b meeting either' | Only the PyOD rule passes the test against PyOD that AP3.2 asks for; [500, 90, 10] gives b = 2 instead of 1. He et al. 2003 Def. 2 (p. 1644) gives no rule for choosing among several b (checked 12.12.2026) |"
+  - "| D-46 | 11.12.2026 | (DK) no_reference days (no earlier valid day, all 0 after filling) are left out of every fit and score (PCA, k-means, IF, LOF, HBOS); their number is reported | Fit on all rows | Identical rows distort PCA, k-means, HBOS and above all LOF (advisor review 11.12, finding 1) |"
+  - "| D-47 | 11.12.2026 | (DK) Primary LOF score = LOF on the unique rows, mapped back; per-row LOF as sensitivity | Per-row LOF primary (P3) | With >= MinPts identical rows per-row LOF gives the days next to them LOF of about 1e10: the most normal days head the top-N |"
+  - "| D-48 | 11.12.2026 | (DK) C-2 kept: warmup_feature excludes a day from the candidates of A and B; the AP2 report counts such days after each unit's first 28 days; limitation in chapter 4 | Exclude only from A | One eligible set: same N_stat, clean RQ1 Jaccard |"
+  - "| D-49 | 11.12.2026 | (DK) ON_first / ON_last count towards warmup_feature (reference only from running days) | Do not count, state it | Their scale can otherwise rest on fewer than 14 values |"
+  - "| D-50 | 11.12.2026 | A day dropped for a > 3 h hourly gap also leaves A and the trailing windows | Keep it in A and in the windows | One set of unit-days for A and B; count in the AP2 report |"
+  - "| D-51 | 11.12.2026 | 56-day window (appendix): Isolation Forest only | All four methods | AP2.5 / P3: appendix sensitivity of RQ1 only |"
+  - "| D-52 | 11.12.2026 | run_scores.py refuses AP2 output whose ap2_meta.json does not carry the sha256 of the locked preregistration.yaml; AP2 runs again after the lock | Trust the order of steps | AP2 runs on the draft; floors or C-items may change at the lock |"
+  - "| D-53 | 11.12.2026 | Analysis data switched from Student Datasets v1 to v2.0 (13.11.2026): same four sites 10018, 10022, 10026, 10028 and local days 21.05.-30.10.2026; 10002 and 10004 not used; AP1 and AP2 rerun on v2.0 before the lock | Keep v1 | README: use 2.0 for new work; scope narrowed to in-scope plant types |"
+  - "| D-54 | 11.12.2026 | AP1.5: upper bound of water_heating_temp raised from 110 to 130 degC (cleaning.yaml) | Keep 110 degC | Correction of a physical bound: the primary water of 10018 really measures 110-120 degC; the data provider's own limit is 150 degC |"
+  - "| D-55 | 11.12.2026 | AP1.11: the weather series (property_type WeatherOutdoorTemperature, new in v2.0) does not end a silent hour of its bundle; the AP1 report gives the silent hours with and without it | Count every series of the bundle | It comes from the provider's weather feed, not from the building, and keeps reporting during outages; counted, no hour would be silent and the R-10 barrier would do nothing |"
+  - "| D-56 | 11.12.2026 | Primary class = AHU, fixed by content (rules.primary_class); replaces the numeric Q3 rule (min_activity_share, max_active_unit_days) | Numeric Q3 | Fixed before any v2 AP1 numbers exist; the numeric margin could flip (v1: 2,006 vs 1,984 active unit-days) |"
+  - "| D-57 | 11.12.2026 | review.controls = lower_half_mean_rank (eligible days in the lower half of the mean rank over the four methods, stratified by unit); decided before any score exists; it is a sampling rule over scores | not_in_any_top_n (09.12 proposal) | Keeps the controls clearly normal by every method; days just below every cut could be rated suspicious (advisor 11.12) |"
+  - "| D-58 | 11.12.2026 | Two-file lock for the review: scoring parameters lock 15.12 in preregistration.yaml; the review presentation (R-2 item, R-3 scale, confidence, repeats, page layout, per-class numbers) locks in preregistration_review.yaml right after the meeting of 16.12; run_scores.py runs only after both locks. Default branch if the meeting gives no answer: item = peak day, scale = 4 levels (+ confidence) | One lock with defaults and a deviation later; split lock after the lists exist | No candidate list exists before any decision that touches the package, so R-2 / R-3 cannot be data-driven (advisor 11.12) |"
