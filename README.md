@@ -1,6 +1,6 @@
 # kimbo-ba: supervisor snapshot
 
-Code and aggregate results of the Bachelor's thesis *Unsupervised Detection of Anomalous Building Operating Days* (FH Aachen, KIMBO project with ENTENDIX), prepared for supervisor review of work packages AP3–AP5 (AHU class).
+Code and aggregate results of the Bachelor's thesis *Unsupervised anomaly detection in building operational time series* (FH Aachen, KIMBO project with ENTENDIX), prepared for supervisor review of work packages AP3–AP5 (AHU class).
 
 **Start with [`results/SUMMARY_AP3-AP5.md`](results/SUMMARY_AP3-AP5.md)** (two pages: the main numbers of AP3–AP5 and open questions). [`results/PIPELINE_AP1-AP5.md`](results/PIPELINE_AP1-AP5.md) explains in one page what each step from AP1 to AP5 does and where its code and report are.
 

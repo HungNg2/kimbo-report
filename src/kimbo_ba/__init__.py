@@ -1,4 +1,4 @@
-"""kimbo_ba - pipeline for the Bachelor's thesis 'Unsupervised Detection of Anomalous Building Operating Days'.
+"""kimbo_ba - pipeline for the Bachelor's thesis 'Unsupervised anomaly detection in building operational time series'.
 
 AP1 (this version): bundle discovery, semantic roles, equipment units, cleaning, 15-minute grid,
 valid unit-days, outdoor-temperature context and fault/alarm events.
