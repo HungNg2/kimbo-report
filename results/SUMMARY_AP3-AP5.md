@@ -29,7 +29,7 @@
 | Centre and scale from the whole window per unit | **0.07** (A: 0.09) | 5 outage-adjacent days (A: 4) would reach the list, against 0 in the main run. |
 | Value rules of the cleaning off (placeholder zeros, plausible ranges, Hampel filter) | 0.98 (A: 1.0) | The value rules removed no valid day (2,614 in both runs). The validity, silent-hour and gap rules were on in both runs. |
 
-In one sentence: **the value rules of the cleaning hardly change the list, while the representation and the reference of the scaling do.** Device identity hardly leaks into the scaled matrices: the ARI between a k-means with k = 23 and the unit label is 0.03 after per-unit scaling. After a global z-score it is also only 0.12–0.14, so on these numbers the gain of per-unit scaling against device identity is small.
+**The value rules of the cleaning hardly change the list; the representation and the reference of the scaling do.** Device identity hardly leaks into the scaled matrices: the ARI between a k-means with k = 23 and the unit label is 0.03 after per-unit scaling. After a global z-score it is also only 0.12–0.14, so on these numbers the gain of per-unit scaling against device identity is small.
 
 Two notes on A. First, `floor_share` cannot separate A's candidates from ordinary days: the scale of `FAN_starts` sits at the floor on every eligible day, and that of the first and last ON hour and night operation on 76–79 % of them (AP2 report, §4), because these features hardly vary on a unit with a fixed schedule. Second, A's list depends on outages much more than B's. Both points support B as the main representation, as registered.
 

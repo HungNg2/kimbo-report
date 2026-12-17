@@ -1,6 +1,6 @@
 # Pipeline AP1 → AP5: what each step does
 
-A one-page overview: the steps in the order they run, with the script, the main rule and where the result is. The registered parameters of AP2–AP4 and of the AP5 core (stability, chance reference, consensus, Cliff's δ cut) are in `config/preregistration.yaml` (locked 16.12); the AP5 table definitions that file does not name are fixed in `src/kimbo_ba/compare.py`. AP1's parameters are in `config/cleaning.yaml` and `config/unit_templates.yaml`. Numbers below are from the run `student` (AHU class).
+The steps in the order they run, with the script, the main rule and where the result is. The registered parameters of AP2–AP4 and of the AP5 core (stability, chance reference, consensus, Cliff's δ cut) are in `config/preregistration.yaml` (locked 16.12); the AP5 table definitions that file does not name are fixed in `src/kimbo_ba/compare.py`. AP1's parameters are in `config/cleaning.yaml` and `config/unit_templates.yaml`. Numbers below are from the run `student` (AHU class).
 
 ## AP1: from the exports to clean unit-days (`run_ap1.py`, report `AP1_data_quality_report.md`)
 
