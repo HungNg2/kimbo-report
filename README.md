@@ -8,7 +8,7 @@ Code and aggregate results of the Bachelor's thesis *Unsupervised Detection of A
 
 ## Source
 
-Snapshot of commit `4b4d1fa28cb4f33645e867dc39384a7e13f67de8` of the author's working repository, exported 2026-12-17; `MANIFEST.sha256` lists the sha256 of every file. The two pre-registration files are unchanged since the lock commit `95f8e9d8ec` named in the mail of 16.12.2026; `config/preregistration_heating.yaml` is still a draft (separate, later lock). `.gitattributes` keeps every file byte for byte on checkout, also on Windows.
+Snapshot of commit `4b4d1fa28cb4f33645e867dc39384a7e13f67de8` of the author's working repository, exported 2026-12-17; `MANIFEST.sha256` lists the sha256 of every file. The two pre-registration files are unchanged since the lock commit `95f8e9d8ec`; `config/preregistration_heating.yaml` is still a draft (separate, later lock). `.gitattributes` keeps every file byte for byte on checkout, also on Windows.
 
 ## Results (run `student`: Student Datasets v2.0, 21.05.–30.10.2026; AP2–AP5 for the AHU class)
 
