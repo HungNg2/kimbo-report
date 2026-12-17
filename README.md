@@ -2,19 +2,20 @@
 
 Code and aggregate results of the Bachelor's thesis *Unsupervised Detection of Anomalous Building Operating Days* (FH Aachen, KIMBO project with ENTENDIX), prepared for supervisor review of work packages AP3–AP5 (AHU class).
 
-**Start with [`results/SUMMARY_AP3-AP5.md`](results/SUMMARY_AP3-AP5.md)** (two pages: what each step does, the main numbers, open questions).
+**Start with [`results/SUMMARY_AP3-AP5.md`](results/SUMMARY_AP3-AP5.md)** (two pages: the main numbers of AP3–AP5 and open questions). [`results/PIPELINE_AP1-AP5.md`](results/PIPELINE_AP1-AP5.md) explains in one page what each step from AP1 to AP5 does and where its code and report are.
 
 **No data is included.** The ENTENDIX building monitoring data is confidential customer data. Raw data, derived tables, candidate lists and the review package stay on the author's machine. The AP2–AP5 reports hold counts, shares and overlap measures only (no unit-day, no date, sites by number). The AP1 data-quality report is the one sent earlier: it names equipment codes and the dates of data outages, but no candidate days.
 
 ## Source
 
-Snapshot of commit `4b4d1fa28cb4f33645e867dc39384a7e13f67de8` of the author's working repository, exported 2026-12-16; `MANIFEST.sha256` lists the sha256 of every file. The two pre-registration files are unchanged since the lock commit `95f8e9d8ec` named in the mail of 16.12.2026; `config/preregistration_heating.yaml` is still a draft (separate, later lock). `.gitattributes` keeps every file byte for byte on checkout, also on Windows.
+Snapshot of commit `4b4d1fa28cb4f33645e867dc39384a7e13f67de8` of the author's working repository, exported 2026-12-17; `MANIFEST.sha256` lists the sha256 of every file. The two pre-registration files are unchanged since the lock commit `95f8e9d8ec` named in the mail of 16.12.2026; `config/preregistration_heating.yaml` is still a draft (separate, later lock). `.gitattributes` keeps every file byte for byte on checkout, also on Windows.
 
 ## Results (run `student`: Student Datasets v2.0, 21.05.–30.10.2026; AP2–AP5 for the AHU class)
 
 | File | Content |
 |---|---|
 | `results/SUMMARY_AP3-AP5.md` | Summary for the supervisor and open questions |
+| `results/PIPELINE_AP1-AP5.md` | What each step AP1–AP5 does: script, main rules, report |
 | `results/AP1_data_quality_report.md` | AP1: bundles, outages, units, cleaning counts, valid and active unit-days, events (both classes; the figures it links are not included) |
 | `results/AP2_report.md` | AP2 (AHU): eligible days, Q4 (default representation), Q5, scaling diagnostics incl. floor shares per descriptor, PCA |
 | `results/SCORES_report_main.md` | AP3/AP4: choice of k, rarity criterion, LOF/HBOS checks, candidates and episodes per method, overlap preview |
